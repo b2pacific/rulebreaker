@@ -270,6 +270,27 @@ func (q *question) shrink(steps []Step) []Step {
 			}
 		}
 	}
+	// The solver may call a user "DE" because a rule has that text.
+	named := map[string]bool{}
+	for i := range steps {
+		for f, v := range steps[i].Event.Fields {
+			if name := f + "-1"; v.Type == lang.Text && !named[f] && v.Text != name && v.Text != "any" && !strings.HasPrefix(v.Text, f+"-") {
+				named[f] = true
+				es := events()
+				for j, e := range es {
+					c := *e
+					c.Fields = maps.Clone(e.Fields)
+					for k, x := range c.Fields {
+						if x == v {
+							c.Fields[k] = engine.Value{Type: lang.Text, Text: name}
+						}
+					}
+					es[j] = &c
+				}
+				better(es)
+			}
+		}
+	}
 	return steps
 }
 

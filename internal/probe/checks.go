@@ -35,14 +35,7 @@ func last(steps []Step) Step {
 // Check looks for mistakes in a program.
 func Check(ctx context.Context, p *lang.Program, o Options) ([]Result, error) {
 	o = o.fill()
-	var jobs []job
-	for _, pr := range p.File.Promises {
-		if pr.Kind == "never" {
-			jobs = append(jobs, never(p, pr, o))
-		} else {
-			jobs = append(jobs, most(p, pr, o))
-		}
-	}
+	jobs := promises(p, o)
 	for _, r := range p.Rules {
 		jobs = append(jobs, useful(p, r, o))
 	}
@@ -57,6 +50,23 @@ func Check(ctx context.Context, p *lang.Program, o Options) ([]Result, error) {
 		jobs = append(jobs, gap(p, t, o))
 	}
 	return run(ctx, o, jobs)
+}
+
+// Promises checks only the promises.
+func Promises(ctx context.Context, p *lang.Program, o Options) ([]Result, error) {
+	o = o.fill()
+	return run(ctx, o, promises(p, o))
+}
+
+func promises(p *lang.Program, o Options) (jobs []job) {
+	for _, pr := range p.File.Promises {
+		if pr.Kind == "never" {
+			jobs = append(jobs, never(p, pr, o))
+		} else {
+			jobs = append(jobs, most(p, pr, o))
+		}
+	}
+	return jobs
 }
 
 func never(p *lang.Program, pr *lang.Promise, o Options) job {
