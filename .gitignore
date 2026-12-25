@@ -6,3 +6,5 @@
 *.test
 *.out
 .env
+/ui/test-results/
+/ui/playwright-report/
