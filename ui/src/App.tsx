@@ -60,7 +60,7 @@ function Workspace({ project, versions, info, reload, onHome }: { project: Proje
   const doc = useDocument(`rulebreaker.draft.${project.id}`, newest?.source ?? "");
   const check = useCheck(doc, info.solver);
   const [events, setEvents] = useState<RuleEvent[]>([]);
-  const [request, setRequest] = useState<{ source: string; text: string } | null>(null);
+  const [request, setRequest] = useState<{ source: string; text: string; lock: boolean } | null>(null);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const live = versions.find((v) => v.number === project.live);
@@ -86,11 +86,11 @@ function Workspace({ project, versions, info, reload, onHome }: { project: Proje
           {saved ? <small className="hint">Saved as version {newest.number}</small> : <><input aria-label="What did you change?" placeholder="What did you change?" value={note} onChange={(e) => setNote(e.target.value)} /><button className="primary" disabled={!doc.fresh || !!doc.parsed!.problems.length || !doc.source.trim()}>Save version</button></>}
         </form>
       </header>
-      {tab === "design" && <DesignPage doc={doc} check={check} info={info} onTry={(r) => { setEvents((r.trace ?? []).map((s) => s.event)); setTab("test"); }} onAsk={(text) => setRequest({ source: doc.source, text })} />}
+      {tab === "design" && <DesignPage doc={doc} check={check} info={info} onTry={(r) => { setEvents((r.trace ?? []).map((s) => s.event)); setTab("test"); }} onAsk={(text, lock) => setRequest({ source: doc.source, text, lock })} />}
       {tab === "test" && (file && !doc.parsed!.problems.length ? <TestPage project={project.id} source={doc.source} file={file} live={live} start={events} /> : <p className="page problem">The draft has mistakes. Correct them under “Design” first.</p>)}
       {tab === "live" && <LivePage project={project} live={live} reload={() => void reload()} />}
       {tab === "versions" && <VersionsPage project={project} versions={versions} info={info} reload={reload} onOpen={(v) => { doc.setSource(v.source); setTab("design"); }} />}
-      {request && <HelperDialog source={request.source} request={request.text} model={info.model} order={file?.outcomes.map((o) => o.name) ?? []} onAccept={doc.setSource} onClose={() => setRequest(null)} />}
+      {request && <HelperDialog source={request.source} request={request.text} lock={request.lock} model={info.model} order={file?.outcomes.map((o) => o.name) ?? []} onAccept={doc.setSource} onClose={() => setRequest(null)} />}
     </>
   );
 }

@@ -37,7 +37,7 @@ function SampleDialog({ onAdd, onClose }: { onAdd: (text: string) => void; onClo
   );
 }
 
-export function DesignPage({ doc, check, info, onTry, onAsk }: { doc: Doc; check: Check; info: Info; onTry: (r: Result) => void; onAsk: (request: string) => void }) {
+export function DesignPage({ doc, check, info, onTry, onAsk }: { doc: Doc; check: Check; info: Info; onTry: (r: Result) => void; onAsk: (request: string, lock: boolean) => void }) {
   const [view, setView] = useState<"blocks" | "map" | "text">("blocks");
   const [picked, setPicked] = useState<{ kind: Kind; name: string } | null>(null);
   const [open, setOpen] = useState("");
@@ -122,7 +122,7 @@ export function DesignPage({ doc, check, info, onTry, onAsk }: { doc: Doc; check
         <div className="toolbar">
           <div className="tabs small" role="tablist">{([["blocks", "Blocks"], ["map", "Map"], ["text", "Text"]] as const).map(([v, name]) => <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}>{name}</button>)}</div>
           <button className="quiet" disabled={!doc.undo} onClick={doc.undo}>↶ Undo</button>
-          {info.model && <form onSubmit={(e) => { e.preventDefault(); if (wish.trim()) onAsk(wish); }}><input aria-label="Describe a change" placeholder="Describe a change in plain words…" value={wish} onChange={(e) => setWish(e.target.value)} /><button disabled={!wish.trim() || !doc.fresh}>Suggest</button></form>}
+          {info.model && <form onSubmit={(e) => { e.preventDefault(); if (wish.trim()) onAsk(wish, false); }}><input aria-label="Describe a change" placeholder="Describe a change in plain words…" value={wish} onChange={(e) => setWish(e.target.value)} /><button disabled={!wish.trim() || !doc.fresh}>Suggest</button></form>}
         </div>
         {doc.error && <p className="problem notice">{doc.error}</p>}
         {view === "text" && <TextEditor value={doc.source} onChange={doc.setSource} problems={doc.fresh ? doc.parsed!.problems : []} />}
@@ -131,7 +131,7 @@ export function DesignPage({ doc, check, info, onTry, onAsk }: { doc: Doc; check
           : <section className="card empty"><h2>Begin with your data</h2><p>Describe the events that arrive. You can paste a sample.</p><button className="primary" onClick={() => setSample(true)}>Describe an event</button></section>)}
       </main>
       <Findings doc={doc} check={check} info={info} open={open} setOpen={(k) => { setOpen(k); const r = check.results?.find((x, i) => `${x.check} ${x.name} ${i}` === k); const x = r && nameOfRow(r); if (x) pick(x.kind, x.d.name); }} onTry={onTry}
-        onFix={(r) => onAsk(`The check found a way to break the promise ${r.name}. Change the rules, not the promise, so that this can no longer happen, and disturb normal events as little as possible.\n\n${(r.trace ?? []).map((s) => `${s.event.at} ${s.event.type} ${JSON.stringify(s.event.fields)} -> ${s.decision.given.map((g) => g.outcome).join(", ") || "nothing"}`).join("\n")}`)} />
+        onFix={(r) => onAsk(`The check found a way to break the promise ${r.name}. Change the rules, not the promise, so that this can no longer happen, and disturb normal events as little as possible.\n\n${(r.trace ?? []).map((s) => `${s.event.at} ${s.event.type} ${JSON.stringify(s.event.fields)} -> ${s.decision.given.map((g) => g.outcome).join(", ") || "nothing"}`).join("\n")}`, true)} />
       {sample && <SampleDialog onClose={() => setSample(false)} onAdd={(t) => doc.rewrite((p) => `${p.source.trimEnd()}\n\n${t}\n`.trimStart())} />}
     </div>
   );

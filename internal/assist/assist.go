@@ -28,12 +28,13 @@ var ErrAnswer = errors.New("the model gave no usable answer")
 
 // Proposal is what a model suggests.
 type Proposal struct {
-	Source  string         `json:"source"`  // the whole new text
-	Changed []string       `json:"changed"` // names of declarations that are new, different or gone
-	Says    string         `json:"says"`    // the explanation of the model
-	Broken  []probe.Result `json:"broken"`  // promises that it still breaks
-	Checked bool           `json:"checked"` // false without a solver
-	Rounds  int            `json:"rounds"`
+	Source   string         `json:"source"`   // the whole new text
+	Changed  []string       `json:"changed"`  // names of declarations that are new, different or gone
+	Says     string         `json:"says"`     // the explanation of the model
+	Broken   []probe.Result `json:"broken"`   // promises that it still breaks
+	Promises []string       `json:"promises"` // promises that it changes or removes
+	Checked  bool           `json:"checked"`  // false without a solver
+	Rounds   int            `json:"rounds"`
 }
 
 const system = `You write rules in a small language. A program checks your rules, and a person reads and approves them.
@@ -60,6 +61,9 @@ type Helper struct {
 	Model Model
 	Probe probe.Options
 	Tries int
+	// Lock refuses answers that change or remove a promise. Otherwise a model
+	// that is asked to keep a promise can "succeed" by deleting it.
+	Lock bool
 }
 
 // Propose changes a rule text as asked.
@@ -84,15 +88,22 @@ func (h *Helper) Propose(ctx context.Context, source, request string) (*Proposal
 		}
 		next, changed, err := Merge(source, block)
 		var p *lang.Program
+		var touched []string
+		if err == nil {
+			touched = promises(source, next)
+			if h.Lock && len(touched) > 0 {
+				err = fmt.Errorf("you must not change or remove the promise %s; change the rules instead", strings.Join(touched, ", "))
+			}
+		}
 		if err == nil {
 			p, err = lang.Load(next)
 		}
 		if err != nil {
 			why = err.Error()
-			turns = append(turns, "The rules have mistakes. The lines are those of the whole text:\n\n"+err.Error()+"\n\nPlease give the whole block again, corrected.")
+			turns = append(turns, "This does not work. The lines are those of the whole text:\n\n"+err.Error()+"\n\nPlease give the whole block again, corrected.")
 			continue
 		}
-		now := &Proposal{Source: next, Changed: changed, Says: says, Broken: []probe.Result{}, Rounds: round + 1}
+		now := &Proposal{Source: next, Changed: changed, Says: says, Promises: touched, Broken: []probe.Result{}, Rounds: round + 1}
 		// The solver looks only at the promises here. The rest is shown later.
 		rs, err := probe.Promises(ctx, p, h.Probe)
 		if err == nil {
@@ -117,6 +128,20 @@ func (h *Helper) Propose(ctx context.Context, source, request string) (*Proposal
 		return nil, fmt.Errorf("%w: %s", ErrAnswer, why)
 	}
 	return best, nil
+}
+
+// promises names those of the old text that the new one does not have as they
+// were.
+func promises(before, after string) []string {
+	out := []string{}
+	a, _ := lang.Parse(before)
+	b, _ := lang.Parse(after)
+	for _, p := range a.Promises {
+		if !slices.ContainsFunc(b.Promises, func(q *lang.Promise) bool { return p.String() == q.String() }) {
+			out = append(out, p.Name)
+		}
+	}
+	return out
 }
 
 // Tell describes broken promises for a model.
@@ -182,6 +207,15 @@ func Merge(source, change string) (string, []string, error) {
 		}
 		texts[p.Name] = change[p.Start:p.End]
 		added = append(added, p.Name)
+	}
+	kinds := map[string]string{}
+	for _, d := range f.Declarations() {
+		kinds[d.Name] = fmt.Sprintf("%T", d.Stringer)
+	}
+	for _, d := range c.Declarations() {
+		if k := kinds[d.Name]; k != "" && k != fmt.Sprintf("%T", d.Stringer) {
+			return "", nil, fmt.Errorf("%s exists already as something else; choose another name", d.Name)
+		}
 	}
 	gone := map[string]bool{}
 	for _, m := range removal.FindAllStringSubmatch(change, -1) {

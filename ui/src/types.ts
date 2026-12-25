@@ -34,4 +34,4 @@ export interface Info { who: string; model: string; solver: boolean; twoPeople: 
 export interface LogEntry { at: string; who: string; what: string }
 export interface Tally { given: Record<string, number>; broken: Record<string, number>; right?: Record<string, number> }
 export interface Backtest { events: number; unfit: number; bad: number; after: Tally; before?: Tally; changed: number; samples: { event: RuleEvent; before: Decision; after: Decision }[] }
-export interface Proposal { source: string; changed: string[]; says: string; broken: Result[]; checked: boolean; rounds: number }
+export interface Proposal { source: string; changed: string[]; says: string; broken: Result[]; promises: string[]; checked: boolean; rounds: number }

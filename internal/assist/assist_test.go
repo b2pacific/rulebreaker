@@ -120,3 +120,21 @@ func TestGuide(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestPromisesAreGuarded(t *testing.T) {
+	block := func(s string) string { return "x\n```rules\n" + s + "\n```" }
+	weaker := block("never much on pay when sum(pay.amount by user where not got block, 1h) > 9000")
+	h := &Helper{Model: &script{answers: []string{block("rule much on pay when amount > 1 then block"), block("# remove: much"), weaker}}, Tries: 3, Lock: true}
+	if _, err := h.Propose(t.Context(), source, "keep it"); !errors.Is(err, ErrAnswer) || !strings.Contains(err.Error(), "promise much") {
+		t.Errorf("%v", err)
+	}
+	last := h.Model.(*script).turns[2] //nolint:errcheck // set above
+	if !strings.Contains(last[2], "much exists already as something else") || !strings.Contains(last[4], "must not change or remove the promise much") {
+		t.Errorf("%q", last)
+	}
+	// Without the lock the change is possible, but it is named.
+	h = &Helper{Model: &script{answers: []string{weaker}}, Probe: probe.Options{Solver: "no-such-solver"}, Tries: 1}
+	if p, err := h.Propose(t.Context(), source, "allow more"); err != nil || strings.Join(p.Promises, "") != "much" {
+		t.Errorf("%+v, %v", p, err)
+	}
+}

@@ -11,14 +11,14 @@ export function Diff({ a, b }: { a: string; b: string }) {
 }
 
 /** Shows what a model suggests. Nothing changes before the person accepts. */
-export function HelperDialog({ source, request, model, order, onAccept, onClose }: { source: string; request: string; model: string; order: string[]; onAccept: (s: string) => void; onClose: () => void }) {
+export function HelperDialog({ source, request, lock, model, order, onAccept, onClose }: { source: string; request: string; lock: boolean; model: string; order: string[]; onAccept: (s: string) => void; onClose: () => void }) {
   const [p, setP] = useState<Proposal | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     const abort = new AbortController();
-    api<Proposal>("POST", "assist", { source, request }, abort.signal).then(setP, (e: Error) => { if (!abort.signal.aborted) setError(e.message); });
+    api<Proposal>("POST", "assist", { source, request, lock }, abort.signal).then(setP, (e: Error) => { if (!abort.signal.aborted) setError(e.message); });
     return () => abort.abort();
-  }, [source, request]);
+  }, [source, request, lock]);
   return (
     <Dialog title="A suggestion" onClose={onClose}>
       {!p && !error && <p className="working">Asking {model}. The answer is checked before you see it…</p>}
@@ -26,6 +26,7 @@ export function HelperDialog({ source, request, model, order, onAccept, onClose 
       {p && <>
         <p>{p.says}</p>
         <Diff a={source} b={p.source} />
+        {p.promises.length > 0 && <div className="notice"><b>This changes what you promised: {p.promises.join(", ")}.</b> Accept it only if you wanted that.</div>}
         {!p.checked ? <p className="hint">It can be read, but was not checked, as there is no solver.</p> : p.broken.length === 0 ? <p className="ok">✓ The check found no way to break a promise with these rules.</p>
           : p.broken.map((r) => <div key={r.name} className="notice"><b>It still breaks {r.name}.</b> {r.message}<Timeline steps={r.trace ?? []} order={order} /></div>)}
         <footer><button onClick={onClose}>No, thanks</button><button className="primary" disabled={!p.changed.length} onClick={() => { onAccept(p.source); onClose(); }}>{p.changed.length ? "Use it in my draft" : "Nothing to change"}</button></footer>

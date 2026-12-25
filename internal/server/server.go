@@ -420,6 +420,7 @@ func (s *Server) assist(_ http.ResponseWriter, r *http.Request, who string) (any
 	var in struct {
 		Source  string `json:"source"`
 		Request string `json:"request"`
+		Lock    bool   `json:"lock"` // promises must stay as they are
 	}
 	if err := read(r, &in); err != nil {
 		return nil, err
@@ -434,7 +435,7 @@ func (s *Server) assist(_ http.ResponseWriter, r *http.Request, who string) (any
 	defer free()
 	o := s.Probe
 	o.Budget = 10 * time.Second
-	h := &assist.Helper{Model: s.Model, Probe: o, Tries: 3}
+	h := &assist.Helper{Model: s.Model, Probe: o, Tries: 3, Lock: in.Lock}
 	start := time.Now()
 	p, err := h.Propose(r.Context(), in.Source, in.Request)
 	s.Log.Info("asked the model", "who", who, "model", s.Model.Name(), "took", time.Since(start).Round(time.Millisecond), "error", err)

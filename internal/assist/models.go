@@ -114,6 +114,9 @@ func (o *ollama) Answer(ctx context.Context, system string, turns []string) (str
 	}
 	body, err := json.Marshal(map[string]any{
 		"model": o.model, "messages": msgs, "stream": false, "keep_alive": "10m",
+		// Small models think for minutes. The parser and the solver find most
+		// mistakes faster.
+		"think":   false,
 		"options": map[string]any{"num_ctx": 16384, "num_predict": 6000, "temperature": 0.2},
 	})
 	if err != nil {
