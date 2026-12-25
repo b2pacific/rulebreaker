@@ -62,8 +62,11 @@ project are stored one after the other, so the database sets this limit.
 I asked qwen3:14b on the same laptop to close the loophole in the login example.
 At first it deleted the promise, and the check was content. Since then a repair
 that changes a promise is refused by the program. With that it added a daily
-limit, which is proved, in two rounds and 48 seconds. This is one try, not a
-measurement. Claude models are supported but have not been tried here.
+limit, which is proved, in two rounds and 48 seconds.
+
+Asked for a new rule in the payments example, the same model gave no answer
+within the 100 seconds I waited. These are single tries, not a measurement.
+Claude models are supported but have not been tried here.
 
 ## Solver versions
 
