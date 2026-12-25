@@ -25,6 +25,23 @@ type Value struct {
 // MarshalJSON writes the plain value.
 func (v Value) MarshalJSON() ([]byte, error) { return json.Marshal(v.any()) }
 
+// UnmarshalJSON reads a plain value.
+func (v *Value) UnmarshalJSON(b []byte) error {
+	*v = Value{}
+	switch {
+	case len(b) == 0 || string(b) == "null":
+		return nil
+	case b[0] == '"':
+		v.Type = lang.Text
+		return json.Unmarshal(b, &v.Text)
+	case b[0] == 't' || b[0] == 'f':
+		v.Type = lang.Bool
+		return json.Unmarshal(b, &v.Bool)
+	}
+	v.Type = lang.Number
+	return json.Unmarshal(b, &v.Num)
+}
+
 func (v Value) any() any {
 	switch v.Type {
 	case lang.Number:
@@ -44,6 +61,7 @@ func (v Value) String() string {
 
 // Event is an input. Its fields have been checked against the program.
 type Event struct {
+	ID     string           `json:"id,omitempty"` // chosen by the sender, to send again safely
 	Type   string           `json:"type"`
 	At     time.Time        `json:"at"`
 	Fields map[string]Value `json:"fields"`
@@ -56,6 +74,7 @@ var ErrEvent = errors.New("the event does not fit")
 // "fields":{"user":"ann"}}. Without a time it happened now.
 func Decode(p *lang.Program, data []byte, now time.Time) (*Event, error) {
 	var raw struct {
+		ID     string                     `json:"id"`
 		Type   string                     `json:"type"`
 		At     *time.Time                 `json:"at"`
 		Fields map[string]json.RawMessage `json:"fields"`
@@ -69,7 +88,10 @@ func Decode(p *lang.Program, data []byte, now time.Time) (*Event, error) {
 	if def == nil {
 		return nil, fmt.Errorf("%w: there is no event %q", ErrEvent, raw.Type)
 	}
-	e := &Event{Type: raw.Type, At: now, Fields: make(map[string]Value, len(def.Fields))}
+	if len(raw.ID) > 200 {
+		return nil, fmt.Errorf("%w: the id is longer than 200 bytes", ErrEvent)
+	}
+	e := &Event{ID: raw.ID, Type: raw.Type, At: now, Fields: make(map[string]Value, len(def.Fields))}
 	if raw.At != nil {
 		e.At = *raw.At
 	}
