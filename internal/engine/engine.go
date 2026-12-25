@@ -32,6 +32,7 @@ type Decision struct {
 	Broken   []string         `json:"broken,omitempty"`   // promises that this event broke
 	Problems []string         `json:"problems,omitempty"` // rules that could not give their outcome
 	Values   map[string]Value `json:"values,omitempty"`   // of each "most"
+	Matched  []string         `json:"-"`                  // rules whose condition held
 }
 
 // Has reports whether an outcome was given.
@@ -117,6 +118,7 @@ func (x *Engine) Decide(e *Event) Decision {
 			continue
 		}
 		matched = r.Table
+		d.Matched = append(d.Matched, r.Name)
 		if i := slices.IndexFunc(d.Given, func(g Given) bool { return g.Outcome == r.outcome.Name }); i >= 0 {
 			d.Given[i].Also = append(d.Given[i].Also, r.Name)
 			continue
