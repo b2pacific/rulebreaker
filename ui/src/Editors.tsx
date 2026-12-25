@@ -173,8 +173,8 @@ function TableEditor({ d, file, put }: Props<Table>) {
           <tr key={i}><td className="hint">{i + 1}</td>
             {r.cells.map((c, k) => <td key={k}><CellEditor c={c} place={place} type={d.inputs[k] ? typeOf(d.inputs[k], file, d.on) : "number"} onChange={(x) => put({ ...d, rows: d.rows.map((y, n) => (n === i ? { ...y, cells: y.cells.map((z, m) => (m === k ? x : z)) } : y)) })} /></td>)}
             {o?.fields?.map((f, k) => <td key={f.name} className="out"><Value e={r.args?.[k] ?? start(f.type)} type={f.type} place={place} onChange={(e) => put({ ...d, rows: d.rows.map((y, n) => (n === i ? { ...y, args: o.fields!.map((g, m) => (m === k ? e : y.args?.[m] ?? start(g.type))) } : y)) })} /></td>)}
-            <td className="value"><button className="quiet" disabled={i === 0} aria-label="Move up" onClick={() => move(i, -1)}>↑</button><button className="quiet" disabled={i === d.rows.length - 1} aria-label="Move down" onClick={() => move(i, 1)}>↓</button>
-              <button className="quiet" disabled={d.rows.length === 1} aria-label="Remove this row" onClick={() => put({ ...d, rows: d.rows.filter((_, k) => k !== i) })}>✕</button></td></tr>
+            <td><span className="value"><button className="quiet" disabled={i === 0} aria-label="Move up" onClick={() => move(i, -1)}>↑</button><button className="quiet" disabled={i === d.rows.length - 1} aria-label="Move down" onClick={() => move(i, 1)}>↓</button>
+              <button className="quiet" disabled={d.rows.length === 1} aria-label="Remove this row" onClick={() => put({ ...d, rows: d.rows.filter((_, k) => k !== i) })}>✕</button></span></td></tr>
         ))}</tbody></table></div>
       <div className="more">
         <button className="link" onClick={() => put({ ...d, rows: [...d.rows, { cells: d.inputs.map(() => ({ op: "any" })), args: (o?.fields ?? []).map((f) => start(f.type, f)) }] })}>+ row</button>
