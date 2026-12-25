@@ -1,0 +1,30 @@
+# Login security: stop people who guess passwords.
+
+event login {
+  user    text
+  ip      text
+  country text
+  success bool
+}
+
+outcome lock      "Lock the account"
+outcome challenge "Ask for a second factor"
+
+list trusted = ["DE", "FR", "IN", "US"]
+
+rule guessing on login "Many wrong passwords for one account"
+  when count(login by user where not success, 10m) >= 5
+  then lock
+
+rule spraying on login "One address tries many accounts"
+  when distinct(login.user by ip, 10m) > 20
+  then challenge
+
+rule elsewhere on login "A success from an unusual place"
+  when success and country not in trusted
+  then challenge
+
+# The rule above forgets everything after ten minutes, so a patient attacker
+# can try four times, wait, and go on. The check finds this.
+never patient_guessing on login "Nobody gets more than 10 wrong tries a day"
+  when count(login by user where not success and not got lock, 1d) > 10

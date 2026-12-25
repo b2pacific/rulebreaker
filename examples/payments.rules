@@ -1,0 +1,34 @@
+# Card payments: limit what a stolen card can cost.
+
+event payment {
+  card     text
+  merchant text
+  amount   number 0..100000
+  online   bool
+}
+
+outcome block  "Refuse the payment"
+outcome review "A person looks at it"
+
+rule large on payment
+  when amount > 50000
+  then block
+
+rule daily_limit on payment "At most 100,000 a day for a card"
+  when sum(payment.amount by card where not got block, 1d) > 100000
+  then block
+
+rule testing on payment "Many small payments, as when cards are tried out"
+  when count(payment by card where amount < 100, 10m) >= 4
+  then review
+
+rule new_card on payment "A first payment that is large"
+  when count(payment by card, 7d) = 1 and amount > 10000 and online
+  then review
+
+# A tiny payment first, and the large one is no longer the first.
+never unseen on payment "No card spends over 10,000 online in an hour unseen"
+  when sum(payment.amount by card where online and not got block and not got review, 1h) > 10000
+
+most daily_exposure on payment "What a stolen card can cost in a day"
+  of sum(payment.amount by card where not got block, 1d)

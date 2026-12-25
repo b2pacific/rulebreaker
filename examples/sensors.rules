@@ -1,0 +1,30 @@
+# Machines: shut down before damage, and call someone in time.
+
+event reading {
+  machine     text
+  temperature number -50..500
+  vibration   number 0..100
+  running     bool
+}
+
+outcome shutdown          "Stop the machine"
+outcome call(level number 1..3 whole) "Call a technician"
+outcome fine excludes shutdown, call
+
+rule overheated on reading "Too hot for several readings"
+  when min(reading.temperature by machine, 5m) > 90 and count(reading by machine, 5m) >= 3
+  then shutdown
+
+table wear on reading "How urgent the repair is"
+  when temperature, vibration then call
+  | > 90   | any    | 3 |
+  | 70..90 | > 50   | 2 |
+  | < 70   | > 80   | 1 |
+
+rule normal on reading
+  when temperature <= 70 and vibration <= 50
+  then fine
+
+# One cool reading in between makes "min" fall, and the machine runs on.
+never cooked on reading "A machine is not hot five times without being stopped"
+  when count(reading by machine where temperature > 90 and running and not got shutdown, 10m) >= 5
