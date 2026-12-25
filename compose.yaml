@@ -1,0 +1,18 @@
+# docker compose up --build, then open http://127.0.0.1:8088 and sign in with
+# the token below. Change it before anyone else can reach this.
+services:
+  rulebreaker:
+    build: .
+    ports: ["127.0.0.1:8088:8088"]
+    environment:
+      DATABASE_URL: postgres://rulebreaker:rulebreaker@db/rulebreaker
+      RULEBREAKER_TOKENS: ${RULEBREAKER_TOKENS:-you:change-this-token}
+    depends_on:
+      db: { condition: service_healthy }
+    restart: unless-stopped
+  db:
+    image: postgres:18-alpine
+    environment: { POSTGRES_USER: rulebreaker, POSTGRES_PASSWORD: rulebreaker }
+    volumes: ["db:/var/lib/postgresql"]
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "rulebreaker"], interval: 2s, retries: 30 }
+volumes: { db: {} }
