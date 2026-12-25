@@ -235,6 +235,8 @@ func serve(ctx context.Context, args []string) error {
 	}
 	if err := probe.Available(o.Solver); err != nil {
 		log.Warn("rules cannot be checked", "error", err)
+	} else if old := probe.Old(ctx, o.Solver); old != "" {
+		log.Warn(old)
 	}
 
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", *listen)

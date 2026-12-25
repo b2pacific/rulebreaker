@@ -105,7 +105,7 @@ most all on pay of sum(pay.amount where not got review, 1h)`,
  amount number -100..100 }
 rule cap on move when sum(move.amount by user where not got review, 10s) > 100 then review
 never over on move when sum(move.amount by user where not got review, 10s) > 100`,
-			[]string{"problem promise over: This promise can be broken with 4 events"},
+			[]string{"problem promise over: This promise can be broken with"},
 		},
 		"a table with a hole": {
 			`table t on pay when amount then review

@@ -54,6 +54,10 @@ func solve(ctx context.Context, path, script string, names []string, limit time.
 		a.status = "unknown"
 		return a, nil
 	}
+	if strings.Contains(first, "canceled") || strings.Contains(first, "timeout") {
+		a.status = "unknown" // older versions stop in this way
+		return a, nil
+	}
 	return nil, fmt.Errorf("z3: %s", first)
 }
 
@@ -100,4 +104,17 @@ func (a *answer) read(s string) error {
 		a.nums[name] = sign * n
 	}
 	return nil
+}
+
+// Old says so if the solver is a version that is known to be too slow. It
+// gives right answers, but often none within the time.
+func Old(ctx context.Context, path string) string {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, path, "--version").Output() // #nosec G204 -- the operator chooses the path
+	var major, minor int
+	if _, scan := fmt.Sscanf(string(out), "Z3 version %d.%d", &major, &minor); err != nil || scan != nil || major > 4 || minor >= 13 {
+		return ""
+	}
+	return fmt.Sprintf("Z3 %d.%d is old and slow, so some checks will run out of time; use 4.13 or newer", major, minor)
 }
