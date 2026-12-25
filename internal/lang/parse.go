@@ -575,3 +575,9 @@ func (p *parser) agg(fn string) *Agg {
 	p.want(")", "after the time")
 	return a
 }
+
+// IsName reports whether a text can name an event, a field and so on.
+func IsName(s string) bool {
+	toks, err := lex(s)
+	return err == nil && len(toks) == 2 && toks[0].kind == "ident" && toks[0].text == s && !slices.Contains(reserved, s)
+}

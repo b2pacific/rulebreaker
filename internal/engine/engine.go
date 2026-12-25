@@ -27,6 +27,8 @@ type Fact struct {
 
 // Decision is the answer to one event.
 type Decision struct {
+	At       time.Time        `json:"at"`                 // when the event counted
+	Late     bool             `json:"late,omitempty"`     // a newer event came before it
 	Given    []Given          `json:"given"`              // strongest first
 	Dropped  []string         `json:"dropped,omitempty"`  // outcomes that a stronger one excludes
 	Broken   []string         `json:"broken,omitempty"`   // promises that this event broke
@@ -111,7 +113,7 @@ func (x *Engine) Decide(e *Event) Decision {
 	defer x.mu.Unlock()
 	x.clock = max(x.clock, e.At.UnixMilli())
 	s := &scene{e: e, now: x.clock}
-	d := Decision{Given: []Given{}}
+	d := Decision{At: time.UnixMilli(x.clock).UTC(), Late: x.clock > e.At.UnixMilli(), Given: []Given{}}
 	matched := ""
 	for _, r := range x.rules[e.Type] {
 		if r.Table != "" && r.Table == matched || !r.when(s).Bool {
