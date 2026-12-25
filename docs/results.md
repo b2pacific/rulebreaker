@@ -65,8 +65,19 @@ that changes a promise is refused by the program. With that it added a daily
 limit, which is proved, in two rounds and 48 seconds.
 
 Asked for a new rule in the payments example, the same model gave no answer
-within the 100 seconds I waited. These are single tries, not a measurement.
-Claude models are supported but have not been tried here.
+within the 100 seconds I waited.
+
+Claude Opus 5.6, through Claude Code, got one request for each example:
+
+| Request | Rounds | Time | Promises that can be broken afterwards |
+|---|---|---|---|
+| login: close the loophole | 1 | 8 s | none found |
+| sensors: a new rule for vibration | 2 | 29 s | none found |
+| payments: a new rule for many merchants | 2 | 16 s | none found |
+
+In the last two it also closed the loophole that the example already had, which
+the request did not mention, and said so. These are single tries, not a
+measurement. The direct connection to the Claude API has not been tried.
 
 ## Solver versions
 
