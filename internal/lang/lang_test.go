@@ -205,3 +205,15 @@ func FuzzLoad(f *testing.F) {
 		}
 	})
 }
+
+func TestFormat(t *testing.T) {
+	src := "# Top.\nevent a {b text c number}\n# Middle.\noutcome   o\nrule r on a when c>1 # Why.\n then o\nrule s on a when b=\"#\" then o # End."
+	want := "# Top.\nevent a {\n  b text\n  c number\n}\n# Middle.\noutcome o\nrule r on a when c>1 # Why.\n then o\nrule s on a\n  when b = \"#\"\n  then o # End."
+	p, err := Load(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := Format(src, p.File); got != want {
+		t.Errorf("got\n%s", got)
+	}
+}

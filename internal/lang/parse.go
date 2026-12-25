@@ -190,7 +190,7 @@ func (p *parser) note() string {
 // Parse reads a source text. It reports as many mistakes as it can find, and
 // returns the declarations that it could read even if there are some.
 func Parse(src string) (*File, error) {
-	f := &File{}
+	f := &File{Events: []*Event{}, Outcomes: []*Outcome{}, Lists: []*List{}, Rules: []*Rule{}, Tables: []*Table{}, Promises: []*Promise{}}
 	toks, err := lex(src)
 	if err != nil {
 		var p Problem

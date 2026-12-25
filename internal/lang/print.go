@@ -2,6 +2,7 @@ package lang
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -229,4 +230,68 @@ func (t *Table) String() string {
 		}
 	}
 	return s
+}
+
+// Declaration is any part of a file.
+type Declaration struct {
+	Name string
+	Span
+	fmt.Stringer
+}
+
+// Declarations lists the parts of a file in the order of the text.
+func (f *File) Declarations() (out []Declaration) {
+	for _, d := range f.Events {
+		out = append(out, Declaration{d.Name, d.Span, d})
+	}
+	for _, d := range f.Outcomes {
+		out = append(out, Declaration{d.Name, d.Span, d})
+	}
+	for _, d := range f.Lists {
+		out = append(out, Declaration{d.Name, d.Span, d})
+	}
+	for _, d := range f.Rules {
+		out = append(out, Declaration{d.Name, d.Span, d})
+	}
+	for _, d := range f.Tables {
+		out = append(out, Declaration{d.Name, d.Span, d})
+	}
+	for _, d := range f.Promises {
+		out = append(out, Declaration{d.Name, d.Span, d})
+	}
+	slices.SortFunc(out, func(a, b Declaration) int { return a.Start - b.Start })
+	return out
+}
+
+// Format prints each declaration in the usual form. What stands between them,
+// such as comments, stays. A declaration with a comment inside is left alone.
+func Format(src string, f *File) string {
+	var b strings.Builder
+	at := 0
+	for _, d := range f.Declarations() {
+		b.WriteString(src[at:d.Start])
+		text := src[d.Start:d.End]
+		if !commented(text) {
+			text = d.String()
+		}
+		b.WriteString(text)
+		at = d.End
+	}
+	b.WriteString(src[at:])
+	return b.String()
+}
+
+func commented(s string) bool {
+	quoted := false
+	for i := 0; i < len(s); i++ {
+		switch {
+		case s[i] == '\\' && quoted:
+			i++
+		case s[i] == '"':
+			quoted = !quoted
+		case s[i] == '#' && !quoted:
+			return true
+		}
+	}
+	return false
 }
