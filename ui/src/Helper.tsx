@@ -27,8 +27,9 @@ export function HelperDialog({ source, request, lock, model, order, onAccept, on
         <p>{p.says}</p>
         <Diff a={source} b={p.source} />
         {p.promises.length > 0 && <div className="notice"><b>This changes what you promised: {p.promises.join(", ")}.</b> Accept it only if you wanted that.</div>}
-        {!p.checked ? <p className="hint">It can be read, but was not checked, as there is no solver.</p> : p.broken.length === 0 ? <p className="ok">✓ The check found no way to break a promise with these rules.</p>
+        {!p.checked ? <p className="hint">It can be read, but was not checked, as there is no solver.</p> : p.broken.length + p.unchecked.length === 0 ? <p className="ok">✓ The check found no way to break a promise with these rules.</p>
           : p.broken.map((r) => <div key={r.name} className="notice"><b>It still breaks {r.name}.</b> {r.message}<Timeline steps={r.trace ?? []} order={order} /></div>)}
+        {p.unchecked.map((r) => <p key={r.name} className="warning"><b>{r.name}</b> {r.message}</p>)}
         <footer><button onClick={onClose}>No, thanks</button><button className="primary" disabled={!p.changed.length} onClick={() => { onAccept(p.source); onClose(); }}>{p.changed.length ? "Use it in my draft" : "Nothing to change"}</button></footer>
       </>}
     </Dialog>

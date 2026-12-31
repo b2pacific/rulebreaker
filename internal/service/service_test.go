@@ -218,6 +218,123 @@ func TestBacktest(t *testing.T) {
 	}
 }
 
+// leaving is a store in which the caller leaves while it works.
+type leaving struct {
+	store.Store
+	leave func()
+	loads int
+}
+
+func (l *leaving) Each(ctx context.Context, p string, from, to time.Time, f func(store.Event) error) error {
+	l.loads++
+	l.leave()
+	return l.Store.Each(ctx, p, from, to, f)
+}
+
+func (l *leaving) AddEvent(ctx context.Context, p string, e store.Event, m json.RawMessage) (int64, error) {
+	l.leave()
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	return l.Store.AddEvent(ctx, p, e, m)
+}
+
+func TestCallerWhoLeavesHoldsUpNobody(t *testing.T) {
+	f := start(t)
+	f.send("", "u", false)
+	s := &leaving{Store: f.Store}
+	f.Store, f.states = s, map[string]*state{}
+	decide := func() error {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		s.leave = cancel
+		_, err := f.Decide(ctx, "p", []byte(`{"type":"login","fields":{"user":"u","success":false}}`))
+		return err
+	}
+	if err := decide(); !errors.Is(err, context.Canceled) {
+		t.Errorf("it left while the events were loaded: %v", err)
+	}
+	if err := decide(); err != nil {
+		t.Errorf("it left while the event was stored: %v", err)
+	}
+	s.leave = func() {}
+	if got := f.send("", "u", false); got != "lock" {
+		t.Errorf("got %q", got)
+	}
+	if es, err := f.Store.Events(t.Context(), "p", store.Filter{Limit: 9}); err != nil || len(es) != 3 || s.loads != 1 {
+		t.Errorf("%d events, loaded %d times, %v", len(es), s.loads, err)
+	}
+}
+
+func TestOnlyOtherVersionsLoadAgain(t *testing.T) {
+	f := start(t)
+	ctx := t.Context()
+	f.send("", "u", false)
+	s := &leaving{Store: f.Store, leave: func() {}}
+	f.Store = s
+	n := f.save(rules + "# the same\n")
+	if err := errors.Join(f.Approve(ctx, "p", n, "bob"), f.SetWebhook(ctx, "p", "http://example.com", "bob")); err != nil {
+		t.Fatal(err)
+	}
+	f.send("", "u", false)
+	if got := f.send("", "u", false); got != "lock" || s.loads != 0 {
+		t.Errorf("got %q, loaded %d times", got, s.loads)
+	}
+	if ps, err := s.Waiting(ctx, f.now); err != nil || len(ps) != 1 {
+		t.Errorf("the new webhook gets no message: %v, %v", ps, err)
+	}
+	if err := f.GoLive(ctx, "p", n, "bob"); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.send("", "u", true); got != "lock alert" || s.loads != 1 {
+		t.Errorf("got %q, loaded %d times", got, s.loads)
+	}
+}
+
+func TestImpossibleProjectIsNotLookedUp(t *testing.T) {
+	// Postgres cannot even be asked for this name, which is no reason to try again.
+	if _, err := New(nil).Decide(t.Context(), "p\x00", nil); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("%v", err)
+	}
+}
+
+func TestSlowWebhookHoldsUpOnlyItsOwnMessages(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	release, stuck, arrived := make(chan struct{}), make(chan struct{}, 40), make(chan struct{}, 1)
+	slow := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { stuck <- struct{}{}; <-release }))
+	fast := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { arrived <- struct{}{} }))
+	defer fast.Close()
+	defer slow.Close()
+	defer close(release)
+	s := New(store.NewMemory())
+	message := func(project string) {
+		e := store.Event{At: time.Now(), Body: json.RawMessage("{}"), Decision: json.RawMessage("{}")}
+		if _, err := s.Store.AddEvent(ctx, project, e, json.RawMessage("{}")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for project, address := range map[string]string{"slow": slow.URL, "fast": fast.URL} {
+		_, err := s.CreateProject(ctx, project, "", "ann")
+		if err = errors.Join(err, s.SetWebhook(ctx, project, address, "ann")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 40 { // more than are sent at once
+		message("slow")
+	}
+	sender, done := &Sender{Store: s.Store, Client: Client(true), Log: slog.New(slog.DiscardHandler), Tries: 3, Pause: time.Second}, make(chan struct{})
+	go func() { sender.Run(ctx); close(done) }()
+	<-stuck
+	message("fast")
+	select {
+	case <-arrived:
+	case <-time.After(5 * time.Second):
+		t.Error("the message waits for the slow webhook")
+	}
+	cancel()
+	<-done
+}
+
 func TestWebhook(t *testing.T) {
 	f := start(t)
 	ctx := t.Context()
@@ -244,7 +361,7 @@ func TestWebhook(t *testing.T) {
 	at := f.now
 	once := func(after time.Duration) {
 		at = at.Add(after)
-		if _, err := s.Once(ctx, at); err != nil {
+		if _, err := s.Once(ctx, "p", at); err != nil {
 			t.Fatal(err)
 		}
 	}

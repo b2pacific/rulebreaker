@@ -92,8 +92,8 @@ The answer has the outcomes and the reasons. Sending the same `id` again returns
 the first answer and counts once. Outcomes can also go to a webhook, which is
 signed and tried again when it fails, and events can come from Kafka.
 
-In CI, `rulebreaker check FILE` fails if a promise can be broken, and
-`rulebreaker compare OLD NEW` shows what a change does.
+In CI, `rulebreaker check FILE` fails if a promise can be broken or
+could not be checked, and `rulebreaker compare OLD NEW` shows what a change does.
 
 | Setting | |
 |---|---|

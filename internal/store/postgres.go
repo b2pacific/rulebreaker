@@ -51,8 +51,24 @@ func Open(ctx context.Context, url string) (*Postgres, error) {
 	return p, nil
 }
 
-// Alive reports an error when the connection that holds the lock is gone.
-func (p *Postgres) Alive(ctx context.Context) error { return p.lock.Ping(ctx) }
+// Watch returns an error when the connection that holds the lock is gone, as a
+// second process can then start. It returns nil when the context ends. Nothing
+// else may use that connection: a query that is called off would close it.
+func (p *Postgres) Watch(ctx context.Context, every time.Duration) error {
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(every):
+		}
+		ping, cancel := context.WithTimeout(ctx, 10*time.Second)
+		err := p.lock.Ping(ping)
+		cancel()
+		if err != nil && ctx.Err() == nil {
+			return fmt.Errorf("lost the database connection that keeps a second rulebreaker away: %w", err)
+		}
+	}
+}
 
 // Close ends all connections and with them the lock.
 func (p *Postgres) Close() {
@@ -240,14 +256,19 @@ func (p *Postgres) Each(ctx context.Context, project string, from, to time.Time,
 	}
 }
 
+// Waiting implements Store.
+func (p *Postgres) Waiting(ctx context.Context, now time.Time) ([]string, error) {
+	return rows(ctx, p, pgx.RowTo[string], "SELECT id FROM projects p WHERE EXISTS (SELECT FROM messages WHERE project = p.id AND due <= $1) ORDER BY id", now)
+}
+
 // Due implements Store.
-func (p *Postgres) Due(ctx context.Context, now, until time.Time, limit int) ([]Message, error) {
+func (p *Postgres) Due(ctx context.Context, project string, now, until time.Time, limit int) ([]Message, error) {
 	out, err := rows(ctx, p, func(r pgx.CollectableRow) (m Message, err error) {
 		err = r.Scan(&m.ID, &m.Project, &m.Body, &m.Attempts)
 		return m, err
 	}, `UPDATE messages SET due = $2, attempts = attempts + 1 WHERE id IN
-		(SELECT id FROM messages WHERE due <= $1 ORDER BY due, id LIMIT $3 FOR UPDATE SKIP LOCKED)
-		RETURNING id, project, body, attempts`, now, until, limit)
+		(SELECT id FROM messages WHERE project = $4 AND due <= $1 ORDER BY due, id LIMIT $3 FOR UPDATE SKIP LOCKED)
+		RETURNING id, project, body, attempts`, now, until, limit, project)
 	slices.SortFunc(out, func(a, b Message) int { return int(a.ID - b.ID) })
 	return out, err
 }

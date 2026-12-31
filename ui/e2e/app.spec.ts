@@ -110,6 +110,22 @@ test("goes from own data to a live rule", async ({ page }) => {
   await expect(page.getByText("1 decided differently")).toBeVisible();
 });
 
+test("says when a promise could not be checked", async ({ page }) => {
+  await page.route("**/api/info", async (r) => { const res = await r.fetch(); await r.fulfill({ response: res, json: { ...(await res.json()), model: "script" } }); });
+  const unchecked = [{ check: "promise", name: "large", level: "skipped", proven: false, message: "Not checked: it multiplies two values.", took: "1ms" }];
+  await page.route("**/api/assist", (r) => r.fulfill({ json: { source: "", changed: ["large"], says: "Done.", broken: [], unchecked, promises: [], checked: true, rounds: 1 } }));
+  await create(page, "Your own data", "Unchecked");
+  await page.getByRole("tab", { name: "Text" }).click();
+  await page.locator(".cm-content").click();
+  await page.keyboard.type("event box { w number 0..9 }\noutcome stop\nnever large on box when w * w > 80");
+  await expect(findings(page)).toContainText("1 not checked");
+  await expect(findings(page)).not.toContainText("No way found");
+  await page.getByLabel("Describe a change").fill("Anything");
+  await page.getByRole("button", { name: "Suggest" }).click();
+  await expect(page.getByRole("dialog")).toContainText("large Not checked");
+  await expect(page.getByRole("dialog")).not.toContainText("found no way");
+});
+
 test("compares a new version with the live one", async ({ page, request }) => {
   await create(page, "Card payments", "Compare");
   for (const change of [(s: string) => s, (s: string) => s.replace("amount > 50000", "amount > 60000")]) {

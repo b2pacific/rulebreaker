@@ -95,8 +95,11 @@ type Store interface {
 	// Each calls f with the events of a time span, the oldest first.
 	Each(ctx context.Context, project string, from, to time.Time, f func(Event) error) error
 
-	// Due returns messages to deliver and hides them until the given time.
-	Due(ctx context.Context, now, until time.Time, limit int) ([]Message, error)
+	// Waiting names the projects that have messages to deliver.
+	Waiting(ctx context.Context, now time.Time) ([]string, error)
+	// Due returns messages of a project to deliver and hides them until the
+	// given time.
+	Due(ctx context.Context, project string, now, until time.Time, limit int) ([]Message, error)
 	Delivered(ctx context.Context, id int64) error
 	// Failed keeps a message for later, or gives up on it.
 	Failed(ctx context.Context, id int64, next *time.Time, why string) error

@@ -28,13 +28,14 @@ var ErrAnswer = errors.New("the model gave no usable answer")
 
 // Proposal is what a model suggests.
 type Proposal struct {
-	Source   string         `json:"source"`   // the whole new text
-	Changed  []string       `json:"changed"`  // names of declarations that are new, different or gone
-	Says     string         `json:"says"`     // the explanation of the model
-	Broken   []probe.Result `json:"broken"`   // promises that it still breaks
-	Promises []string       `json:"promises"` // promises that it changes or removes
-	Checked  bool           `json:"checked"`  // false without a solver
-	Rounds   int            `json:"rounds"`
+	Source    string         `json:"source"`    // the whole new text
+	Changed   []string       `json:"changed"`   // names of declarations that are new, different or gone
+	Says      string         `json:"says"`      // the explanation of the model
+	Broken    []probe.Result `json:"broken"`    // promises that it still breaks
+	Unchecked []probe.Result `json:"unchecked"` // promises that the solver cannot check
+	Promises  []string       `json:"promises"`  // promises that it changes or removes
+	Checked   bool           `json:"checked"`   // false without a solver
+	Rounds    int            `json:"rounds"`
 }
 
 const system = `You write rules in a small language. A program checks your rules, and a person reads and approves them.
@@ -103,7 +104,7 @@ func (h *Helper) Propose(ctx context.Context, source, request string) (*Proposal
 			turns = append(turns, "This does not work. The lines are those of the whole text:\n\n"+err.Error()+"\n\nPlease give the whole block again, corrected.")
 			continue
 		}
-		now := &Proposal{Source: next, Changed: changed, Says: says, Promises: touched, Broken: []probe.Result{}, Rounds: round + 1}
+		now := &Proposal{Source: next, Changed: changed, Says: says, Promises: touched, Broken: []probe.Result{}, Unchecked: []probe.Result{}, Rounds: round + 1}
 		// The solver looks only at the promises here. The rest is shown later.
 		rs, err := probe.Promises(ctx, p, h.Probe)
 		if err == nil {
@@ -111,6 +112,8 @@ func (h *Helper) Propose(ctx context.Context, source, request string) (*Proposal
 			for _, r := range rs {
 				if r.Level == probe.Problem {
 					now.Broken = append(now.Broken, r)
+				} else if r.Unchecked() {
+					now.Unchecked = append(now.Unchecked, r)
 				}
 			}
 		} else if !errors.Is(err, probe.ErrNoSolver) {

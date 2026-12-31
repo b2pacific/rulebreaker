@@ -31,6 +31,7 @@ export function Findings({ doc, check, info, open, setOpen, onFix, onTry }: {
   const old = check.source !== doc.source;
   const order = doc.parsed?.file.outcomes.map((o) => o.name) ?? [];
   const bad = results.filter((r) => r.level === "problem").length;
+  const unchecked = results.filter((r) => r.check === "promise" && r.level === "skipped").length;
   const list = useRef<HTMLDivElement>(null);
   const problems = doc.parsed?.problems ?? [];
   return (
@@ -38,7 +39,7 @@ export function Findings({ doc, check, info, open, setOpen, onFix, onTry }: {
       <header>
         <h2>Can it be broken?</h2>
         {check.progress ? <progress max={check.progress[1]} value={check.progress[0]} aria-label="Checking" /> : problems.length || !check.results ? null
-          : <b className={bad ? "problem" : "ok"}>{bad ? `${bad} ${bad === 1 ? "way" : "ways"} found` : "No way found"}</b>}
+          : <b className={bad ? "problem" : unchecked ? "warning" : "ok"}>{bad ? `${bad} ${bad === 1 ? "way" : "ways"} found` : unchecked ? `${unchecked} not checked` : "No way found"}</b>}
       </header>
       {!info.solver && <p className="hint">The solver Z3 is not installed on the server, so nothing is checked. Install it with <code>brew install z3</code> or <code>apt install z3</code> and start again.</p>}
       {check.error && <p className="problem">{check.error}</p>}

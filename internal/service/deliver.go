@@ -70,15 +70,33 @@ func public(ip netip.Addr) bool {
 	return ip.IsGlobalUnicast() && !ip.IsPrivate()
 }
 
-// Run delivers until the context ends.
+// Run delivers until the context ends. Each project has a loop of its own, so
+// that a slow webhook only holds up its own messages.
 func (s *Sender) Run(ctx context.Context) {
+	var loops sync.WaitGroup
+	defer loops.Wait()
+	var busy sync.Map // projects that have a loop now
 	for {
-		n, err := s.Once(ctx, time.Now())
+		projects, err := s.Store.Waiting(ctx, time.Now())
 		if err != nil && ctx.Err() == nil {
 			s.Log.Error("cannot read messages", "error", err)
 		}
-		if n > 0 && err == nil {
-			continue
+		for _, project := range projects {
+			if _, running := busy.LoadOrStore(project, true); running {
+				continue
+			}
+			loops.Go(func() {
+				defer busy.Delete(project)
+				for {
+					n, err := s.Once(ctx, project, time.Now())
+					if err != nil && ctx.Err() == nil {
+						s.Log.Error("cannot read messages", "project", project, "error", err)
+					}
+					if n == 0 || err != nil {
+						return
+					}
+				}
+			})
 		}
 		select {
 		case <-ctx.Done():
@@ -88,9 +106,10 @@ func (s *Sender) Run(ctx context.Context) {
 	}
 }
 
-// Once delivers the messages that are due and says how many there were.
-func (s *Sender) Once(ctx context.Context, now time.Time) (int, error) {
-	ms, err := s.Store.Due(ctx, now, now.Add(time.Minute), 32)
+// Once delivers the messages of a project that are due and says how many there
+// were.
+func (s *Sender) Once(ctx context.Context, project string, now time.Time) (int, error) {
+	ms, err := s.Store.Due(ctx, project, now, now.Add(time.Minute), 32)
 	if err != nil {
 		return 0, err
 	}

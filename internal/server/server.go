@@ -92,7 +92,8 @@ func (s *Server) Handler() http.Handler {
 	add("POST /api/projects/{project}/events", small, s.decide)
 	add("POST /api/projects/{project}/backtest", large, s.backtest)
 
-	mux.HandleFunc("GET /healthz", s.health)
+	// The program ends when it loses its database, so an answer is enough.
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	mux.Handle("/api/", s.wrap(small, func(http.ResponseWriter, *http.Request, string) (any, error) { return nil, store.ErrNotFound }))
 	mux.HandleFunc("/", s.page)
 	// Browsers must not send requests here from other sites.
@@ -226,19 +227,6 @@ func (s *Server) busy(ctx context.Context) (func(), error) {
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-}
-
-func (s *Server) health(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
-	defer cancel()
-	if db, isDB := s.Service.Store.(interface{ Alive(context.Context) error }); isDB {
-		if err := db.Alive(ctx); err != nil {
-			s.Log.Error("the database is gone", "error", err)
-			http.Error(w, "the database is gone", http.StatusServiceUnavailable)
-			return
-		}
-	}
-	_, _ = w.Write([]byte("ok\n"))
 }
 
 func (s *Server) info(_ http.ResponseWriter, _ *http.Request, who string) (any, error) {

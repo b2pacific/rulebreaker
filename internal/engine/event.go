@@ -91,6 +91,9 @@ func Decode(p *lang.Program, data []byte, now time.Time) (*Event, error) {
 	if len(raw.ID) > 200 {
 		return nil, fmt.Errorf("%w: the id is longer than 200 bytes", ErrEvent)
 	}
+	if err := storable(raw.ID); err != nil {
+		return nil, fmt.Errorf("%w: id: %w", ErrEvent, err)
+	}
 	e := &Event{ID: raw.ID, Type: raw.Type, At: now, Fields: make(map[string]Value, len(def.Fields))}
 	if raw.At != nil {
 		e.At = *raw.At
@@ -116,7 +119,9 @@ func Decode(p *lang.Program, data []byte, now time.Time) (*Event, error) {
 				err = inRange(f, v.Num)
 			}
 		case lang.Text:
-			err = json.Unmarshal(b, &v.Text)
+			if err = json.Unmarshal(b, &v.Text); err == nil {
+				err = storable(v.Text)
+			}
 		case lang.Bool:
 			err = json.Unmarshal(b, &v.Bool)
 		}
@@ -134,6 +139,14 @@ func Decode(p *lang.Program, data []byte, now time.Time) (*Event, error) {
 		return nil, fmt.Errorf("%w: %s has no field %s", ErrEvent, raw.Type, strings.Join(extra, ", "))
 	}
 	return e, nil
+}
+
+// storable refuses the one character that Postgres cannot keep in a text.
+func storable(s string) error {
+	if strings.ContainsRune(s, 0) {
+		return errors.New("a text cannot hold the character \\u0000")
+	}
+	return nil
 }
 
 func inRange(f *lang.Field, n lang.Num) error {

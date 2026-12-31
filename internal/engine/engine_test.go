@@ -312,6 +312,8 @@ func TestDecodeRejects(t *testing.T) {
 		`{"type":"order","fields":{"user":"a","total":1,"x":1}}`:   "no field x",
 		`{"type":"order","fields":{"user":"a","total":0.00001}}`:   "decimal",
 		`{"type":"order","at":"0001-01-01T00:00:00Z","fields":{}}`: "out of range",
+		`{"type":"order","fields":{"user":"a\u0000","total":1}}`:   "user: a text cannot hold",
+		`{"type":"order","id":"\u0000","fields":{}}`:               "id: a text cannot hold",
 		`[]`: "cannot unmarshal", `{"typ":"order"}`: "unknown field",
 	} {
 		if _, err := Decode(p, []byte(in), time.Now()); !errors.Is(err, ErrEvent) || !strings.Contains(err.Error(), want) {

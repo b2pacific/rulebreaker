@@ -41,6 +41,9 @@ type Result struct {
 	Took    string    `json:"took"`
 }
 
+// Unchecked says that nothing is known about a promise, so it may be broken.
+func (r Result) Unchecked() bool { return r.Check == "promise" && r.Level == Skipped }
+
 // Step is one event of an example and what the rules decided.
 type Step struct {
 	Event    *engine.Event    `json:"event"`
@@ -91,6 +94,7 @@ type question struct {
 	// proof changes the goal and adds assumptions; nil means goal.
 	proof func(rs []*rules) string
 	most  func(rs []*rules, i int) string // a value to maximise, or nil
+	name  string                          // of the "most" that has this value
 }
 
 type found struct {
@@ -242,7 +246,7 @@ func (q *question) shrink(steps []Step) []Step {
 		return es
 	}
 	better := func(es []*engine.Event) bool {
-		if next := q.replay(es); q.shown(next) && (q.most == nil || worth(next) >= worth(steps)) {
+		if next := q.replay(es); q.shown(next) && (q.most == nil || q.worth(next) >= q.worth(steps)) {
 			steps = next
 			return true
 		}
@@ -294,14 +298,9 @@ func (q *question) shrink(steps []Step) []Step {
 	return steps
 }
 
-// worth is the largest value of a "most" after the last event.
-func worth(steps []Step) lang.Num {
-	var n lang.Num
-	for _, v := range steps[len(steps)-1].Decision.Values {
-		n = max(n, v.Num)
-	}
-	return n
-}
+// worth is the value to maximise after the last event. There can be other
+// "most" lines, whose values do not matter here.
+func (q *question) worth(steps []Step) lang.Num { return last(steps).Decision.Values[q.name].Num }
 
 // trace turns the answer of the solver into events.
 func (w *world) trace(a *answer) []*engine.Event {
