@@ -217,13 +217,27 @@ func (m *Memory) Each(ctx context.Context, project string, from, to time.Time, f
 	return ctx.Err()
 }
 
+// Waiting implements Store.
+func (m *Memory) Waiting(_ context.Context, now time.Time) ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []string
+	for _, w := range m.messages {
+		if !w.due.After(now) {
+			out = append(out, w.Project)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
 // Due implements Store.
-func (m *Memory) Due(_ context.Context, now, until time.Time, limit int) ([]Message, error) {
+func (m *Memory) Due(_ context.Context, project string, now, until time.Time, limit int) ([]Message, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var out []Message
 	for _, w := range m.messages {
-		if len(out) < limit && !w.due.After(now) {
+		if len(out) < limit && w.Project == project && !w.due.After(now) {
 			w.due = until
 			w.Attempts++
 			out = append(out, w.Message)

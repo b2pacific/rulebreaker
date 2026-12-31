@@ -47,6 +47,11 @@ func TestCommands(t *testing.T) {
 		t.Errorf("%v\n%s", err, b.String())
 	}
 	b.Reset()
+	hard := "event a { n number 0..9\n m number 0..9 }\noutcome o\nrule r on a when n > 5 then o\nnever x on a when n * m > 80\n"
+	if err := run(t.Context(), []string{"check", "-solver", solver, file(t, hard)}, &b); !errors.Is(err, errFound) || !strings.Contains(b.String(), "skipped  promise   x: Not checked") {
+		t.Errorf("a promise that is not checked must not pass: %v\n%s", err, b.String())
+	}
+	b.Reset()
 	if err := run(t.Context(), []string{"compare", "-solver", solver, file(t, rules), file(t, strings.Replace(rules, "n > 5", "n >= 5", 1))}, &b); err != nil || !strings.Contains(b.String(), "a n=5 -> o (old version: nothing)") {
 		t.Errorf("%v\n%s", err, b.String())
 	}

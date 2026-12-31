@@ -33,6 +33,21 @@ func TestPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	behaves(t, p)
+	// The process must notice when it loses the lock, and only then.
+	watch := func(limit time.Duration) error {
+		ctx, cancel := context.WithTimeout(t.Context(), limit)
+		defer cancel()
+		return p.Watch(ctx, 10*time.Millisecond)
+	}
+	if err := watch(200 * time.Millisecond); err != nil {
+		t.Errorf("the lock is still held: %v", err)
+	}
+	if _, err := p.pool.Exec(t.Context(), "SELECT pg_terminate_backend($1::int)", p.lock.Conn().PgConn().PID()); err != nil {
+		t.Fatal(err)
+	}
+	if err := watch(5 * time.Second); err == nil || !strings.Contains(err.Error(), "lost the database connection") {
+		t.Errorf("the lock is gone: %v", err)
+	}
 	p.Close()
 	if p, err = Open(t.Context(), url); err != nil {
 		t.Fatalf("the lock must be free again: %v", err)
@@ -137,12 +152,19 @@ func behaves(t *testing.T, s Store) {
 	is(s.Each(ctx, "a", now, now.Add(time.Hour), func(Event) error { return stop }), stop)
 
 	// Messages. The refused event must not have left one.
-	ms, err := s.Due(ctx, now, now.Add(time.Minute), 100)
+	must(add("b", "m", now, nil, `{"m":2}`))
+	if ps, err := s.Waiting(ctx, now); err != nil || fmt.Sprint(ps) != "[a b]" {
+		t.Fatalf("%v, %v", ps, err)
+	}
+	ms, err := s.Due(ctx, "a", now, now.Add(time.Minute), 100)
 	if err != nil || len(ms) != 6 || ms[0].Attempts != 1 || ms[0].Project != "a" {
 		t.Fatalf("%v, %v", ms, err)
 	}
-	if again, _ := s.Due(ctx, now, now.Add(time.Minute), 100); len(again) != 0 {
+	if again, _ := s.Due(ctx, "a", now, now.Add(time.Minute), 100); len(again) != 0 {
 		t.Fatal("messages in delivery must be hidden")
+	}
+	if ps, err := s.Waiting(ctx, now); err != nil || fmt.Sprint(ps) != "[b]" {
+		t.Fatalf("%v, %v", ps, err)
 	}
 	for _, m := range ms[2:] {
 		must(s.Delivered(ctx, m.ID))
@@ -150,10 +172,10 @@ func behaves(t *testing.T, s Store) {
 	later := now.Add(2 * time.Minute)
 	must(s.Failed(ctx, ms[0].ID, &later, "no answer"))
 	must(s.Failed(ctx, ms[1].ID, nil, "no answer"))
-	if ms, _ = s.Due(ctx, now.Add(time.Minute), later, 100); len(ms) != 0 {
+	if ms, _ = s.Due(ctx, "a", now.Add(time.Minute), later, 100); len(ms) != 0 {
 		t.Fatal("too early")
 	}
-	if ms, _ = s.Due(ctx, later, later, 100); len(ms) != 1 || ms[0].Attempts != 2 {
+	if ms, _ = s.Due(ctx, "a", later, later, 100); len(ms) != 1 || ms[0].Attempts != 2 {
 		t.Fatalf("%v", ms)
 	}
 	if log, err := s.Log(ctx, "a", 10); err != nil || len(log) != 2 || log[0].Who != "webhook" || log[1].What != "live 3" {

@@ -119,6 +119,7 @@ func most(p *lang.Program, pr *lang.Promise, o Options) job {
 		value := func(rs []*rules, i int) term { return rs[0].expr(pr.Expr, spot{i, pr.On, true}) }
 		q := &question{
 			programs: []*lang.Program{p},
+			name:     pr.Name,
 			goal:     func(rs []*rules, i int) string { return and(rs[0].is(i, pr.On), value(rs, i).def) },
 			most:     func(rs []*rules, i int) string { return value(rs, i).s },
 			shown:    func(s []Step) bool { return last(s).Decision.Values[pr.Name].Type != "" },
@@ -303,9 +304,25 @@ func gap(p *lang.Program, t *lang.Table, o Options) job {
 func Compare(ctx context.Context, before, after *lang.Program, o Options) ([]Result, error) {
 	o = o.fill()
 	var jobs []job
-	same := len(before.File.Events) == len(after.File.Events)
+	// Only events that both versions describe in the same way are compared.
+	var left []Result
+	shared := false
+	leave := func(event, why string) {
+		left = append(left, Result{Check: "change", Name: event, Level: Warning, Message: "Not compared: the event " + event + " " + why + "."})
+	}
+	for _, e := range after.File.Events {
+		if old := before.Events[e.Name]; old == nil {
+			leave(e.Name, "is new")
+		} else if old.String() != e.String() {
+			leave(e.Name, "is described differently in the two versions")
+		} else {
+			shared = true
+		}
+	}
 	for _, e := range before.File.Events {
-		same = same && after.Events[e.Name] != nil && after.Events[e.Name].String() == e.String()
+		if after.Events[e.Name] == nil {
+			leave(e.Name, "is gone")
+		}
 	}
 	var names []string // of outcomes, those of the new version first
 	for _, x := range slices.Concat(after.File.Outcomes, before.File.Outcomes) {
@@ -314,7 +331,7 @@ func Compare(ctx context.Context, before, after *lang.Program, o Options) ([]Res
 		}
 	}
 	programs := []*lang.Program{before, after}
-	if same {
+	if len(left) == 0 {
 		equal := &question{programs: programs, goal: func(rs []*rules, i int) string {
 			var parts []string
 			for _, name := range names {
@@ -376,10 +393,14 @@ func Compare(ctx context.Context, before, after *lang.Program, o Options) ([]Res
 		}
 	}
 	out, err := run(ctx, o, jobs)
-	if err == nil && len(out) == 0 {
-		out = []Result{{Check: "change", Name: "all outcomes", Level: OK, UpTo: o.Events, Message: "No event was found that the versions decide differently. The search was limited, so this is not a proof."}}
+	if err == nil && len(out) == 0 && (shared || len(left) == 0) {
+		what := "No event"
+		if len(left) > 0 {
+			what = "No other event"
+		}
+		out = []Result{{Check: "change", Name: "all outcomes", Level: OK, UpTo: o.Events, Message: what + " was found that the versions decide differently. The search was limited, so this is not a proof."}}
 	}
-	return out, err
+	return append(left, out...), err
 }
 
 // maybe is given, for an outcome that this version may not have.

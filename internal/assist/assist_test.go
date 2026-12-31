@@ -101,6 +101,11 @@ func TestPropose(t *testing.T) {
 	if p, err = h.Propose(t.Context(), source, "x"); err != nil || len(p.Broken) != 1 {
 		t.Errorf("%+v, %v", p, err)
 	}
+	// A promise that the solver cannot check is named, as it may be broken.
+	h.Model, h.Tries = &script{answers: []string{block("never square on pay when amount * amount > 9")}}, 1
+	if p, err = h.Propose(t.Context(), source, "x"); err != nil || len(p.Unchecked) != 1 || p.Unchecked[0].Name != "square" {
+		t.Errorf("%+v, %v", p, err)
+	}
 	h.Model, h.Tries = &script{answers: []string{"no", "no"}}, 2
 	if _, err = h.Propose(t.Context(), source, "x"); !errors.Is(err, ErrAnswer) {
 		t.Errorf("%v", err)

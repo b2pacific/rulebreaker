@@ -107,7 +107,13 @@ func (s *Service) state(project string) *state {
 	return st
 }
 
-// change updates a project and lets its engines load again.
+// finish is for writing, which must not stop halfway when the caller leaves.
+func finish(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+}
+
+// change updates a project. Its engines load again only if other versions run
+// than before: loading can take long, and nothing is decided until it is done.
 func (s *Service) change(ctx context.Context, project, who, what string, f func(*store.Project) error) error {
 	st := s.state(project)
 	st.Lock()
@@ -119,8 +125,15 @@ func (s *Service) change(ctx context.Context, project, who, what string, f func(
 	if err := f(&p); err != nil {
 		return err
 	}
-	st.loaded = false
-	return s.Store.UpdateProject(ctx, p, s.entry(who, what))
+	ctx, cancel := finish(ctx)
+	defer cancel()
+	if err := s.Store.UpdateProject(ctx, p, s.entry(who, what)); err != nil {
+		st.loaded = false // it may be stored all the same
+		return err
+	}
+	st.loaded = st.loaded && p.Live == st.project.Live && p.Silent == st.project.Silent
+	st.project = p
+	return nil
 }
 
 // GoLive makes an approved version decide. Going back to an old one works in
@@ -261,13 +274,21 @@ type Answer struct {
 
 // Decide decides one event with the live version and stores it.
 func (s *Service) Decide(ctx context.Context, project string, body []byte) (Answer, error) {
+	if !validID.MatchString(project) {
+		return Answer{}, store.ErrNotFound // a database may not even be able to look it up
+	}
 	st := s.state(project)
 	st.Lock()
 	defer st.Unlock()
 	if !st.loaded {
-		if err := s.load(ctx, project, st); err != nil {
+		// This goes on when the caller leaves. Otherwise callers with little
+		// patience would each begin again, and none would ever get an answer.
+		if err := s.load(context.WithoutCancel(ctx), project, st); err != nil {
 			return Answer{}, err
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return Answer{}, err // the caller left while it waited
 	}
 	if st.live == nil {
 		return Answer{}, ErrNoRules
@@ -306,7 +327,10 @@ func (s *Service) Decide(ctx context.Context, project string, body []byte) (Answ
 		message, err = json.Marshal(map[string]any{"project": project, "version": out.Version, "event": out.Body, "decision": out.Decision})
 	}
 	if err == nil {
+		// The engine has counted the event, so store it even if the caller leaves.
+		ctx, cancel := finish(ctx)
 		out.Seq, err = s.Store.AddEvent(ctx, project, out, message)
+		cancel()
 	}
 	if err != nil {
 		// The engine remembers an event that is not stored. Start again from

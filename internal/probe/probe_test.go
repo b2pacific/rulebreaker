@@ -100,6 +100,12 @@ most hour on pay of sum(pay.amount by user where not got review, 1h)
 most all on pay of sum(pay.amount where not got review, 1h)`,
 			[]string{"info most hour: The most is 1000. Nothing can go beyond", "warning most all: It keeps growing"},
 		},
+		"two values of different size": {
+			`rule a on pay when amount > 99999 then lock
+most amount on pay of amount + 100
+most times on pay of count(pay by user, 1d)`,
+			[]string{"info most amount: The most is 100100", "warning most times: It keeps growing"},
+		},
 		"refunds leave the window too": { // so a sum can grow without an event
 			`event move { user text
  amount number -100..100 }
@@ -150,11 +156,16 @@ func TestCompare(t *testing.T) {
 	o := options(t)
 	o.Events = 8
 	base := domain + `rule a on pay when sum(pay.amount by user, 1d) > 1000 then review`
+	noted := strings.Replace(base, "amount number 0..100000", "amount number 0..100000\n note text optional", 1)
 	for next, want := range map[string]string{
 		domain + `rule b on pay when not (sum(pay.amount by user, 1d) <= 1000) then review`:                             "ok change all outcomes: Both versions decide the same",
 		domain + `rule a on pay when sum(pay.amount by user, 1h) > 1000 then review`:                                    "info change review: Some events get review only with the old",
 		domain + `rule a on pay when sum(pay.amount by user, 1d) > 900 then review`:                                     "info change review: Some events get review only with the new",
 		domain + "rule a on pay when sum(pay.amount by user, 1d) > 1000 then review\nrule l on pay when true then lock": "info change lock: Some events get lock only with the new",
+		strings.Replace(noted, "> 1000", "> 5", 1):                                                                      "warning change pay: Not compared: the event pay is described differently",
+		noted:                                    "ok change all outcomes: No other event was found",
+		base + "\nevent extra { n number 0..9 }": "warning change extra: Not compared: the event extra is new",
+		"event pay" + strings.SplitN(base, "event pay", 2)[1]: "warning change login: Not compared: the event login is gone",
 	} {
 		t.Run("", func(t *testing.T) {
 			t.Parallel()
@@ -163,6 +174,14 @@ func TestCompare(t *testing.T) {
 				t.Errorf("%v, want %s\n%s", err, want, show(rs))
 			}
 		})
+	}
+}
+
+func TestCompareWithoutCommonEvents(t *testing.T) {
+	src := "event a { n number 0..9 }\noutcome o\nrule r on a when n > 5 then o"
+	rs, err := Compare(t.Context(), load(t, src), load(t, strings.Replace(src, "0..9", "0..8", 1)), options(t))
+	if err != nil || len(rs) != 1 || rs[0].Level != Warning {
+		t.Errorf("nothing was compared, so nothing is fine: %v\n%s", err, show(rs))
 	}
 }
 

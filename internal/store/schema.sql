@@ -40,7 +40,8 @@ CREATE TABLE IF NOT EXISTS messages (
   attempts int NOT NULL DEFAULT 0,
   due      timestamptz NOT NULL DEFAULT '-infinity'
 );
-CREATE INDEX IF NOT EXISTS messages_due ON messages (due, id);
+DROP INDEX IF EXISTS messages_due;
+CREATE INDEX IF NOT EXISTS messages_by_project ON messages (project, due, id);
 CREATE TABLE IF NOT EXISTS log (
   seq     bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   project text NOT NULL REFERENCES projects,

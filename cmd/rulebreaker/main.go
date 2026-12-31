@@ -35,11 +35,12 @@ const usage = `rulebreaker runs rules on events and looks for ways to break them
   rulebreaker compare [flags] OLD NEW    show what a change of the rules changes
   rulebreaker fmt FILE                   check the text and print it in the usual form
 
-"check" ends with status 1 if a promise can be broken, so it fits into CI.
+"check" ends with status 1 if a promise can be broken or could not be checked,
+so it fits into CI.
 Use "rulebreaker COMMAND -h" for the flags.
 `
 
-var errFound = errors.New("a promise can be broken")
+var errFound = errors.New("a promise can be broken or could not be checked")
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -149,7 +150,7 @@ func report(out io.Writer, rs []probe.Result) error {
 	broken := false
 	for _, r := range rs {
 		fmt.Fprintf(&b, "%-8s %-9s %s: %s\n", r.Level, r.Check, r.Name, r.Message)
-		if broken = broken || r.Level == probe.Problem; r.Level == probe.OK {
+		if broken = broken || r.Level == probe.Problem || r.Unchecked(); r.Level == probe.OK {
 			continue
 		}
 		for _, s := range r.Trace {
@@ -250,7 +251,14 @@ func serve(ctx context.Context, args []string) error {
 	defer stop()
 	sender := &service.Sender{Store: st, Client: service.Client(*private), Log: log, Tries: 10, Pause: 2 * time.Second}
 	wg.Go(func() { sender.Run(ctx) })
-	failed := make(chan error, 2)
+	failed := make(chan error, 3)
+	if db, ok := st.(*store.Postgres); ok {
+		wg.Go(func() {
+			if err := db.Watch(ctx, 5*time.Second); err != nil {
+				failed <- err
+			}
+		})
+	}
 	if brokers := os.Getenv("KAFKA_BROKERS"); brokers != "" {
 		b := &kafka.Bridge{Service: s.Service, Brokers: strings.Split(brokers, ","), In: *in, Out: *decisions, Group: "rulebreaker", Log: log}
 		wg.Go(func() {
